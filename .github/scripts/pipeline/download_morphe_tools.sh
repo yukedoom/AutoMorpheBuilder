@@ -184,23 +184,49 @@ while IFS='|' read -r repo tag slug; do
     rm -rf "$scratch"
     continue
   fi
-  mpp_pattern='patches-*.mpp'
-  if [ "$repo" = "nanbeimerco/Panta-Morphe" ]; then
-    mpp_pattern='Panta-Morphe.mpp'
+  gh_release_download "$repo" "$tag" "*.mpp" "$scratch" >/dev/null
+  # Collect downloaded .mpp files (guarding against an unmatched literal glob).
+  assets=()
+  for f in "$scratch"/*.mpp; do
+    if [ -f "$f" ]; then
+      assets+=("$f")
+    fi
+  done
+  selected_asset=""
+  if [ "${#assets[@]}" -eq 1 ]; then
+    selected_asset="${assets[0]}"
+  elif [ "${#assets[@]}" -gt 1 ]; then
+    # When multiple .mpp files exist, prefer patches-*.mpp, then a versioned *.mpp
+    # (e.g. Panta-Morphe-1.10.2.mpp).
+    patches_assets=()
+    versioned_assets=()
+    for f in "${assets[@]}"; do
+      name="$(basename "$f")"
+      if [[ "$name" == patches-*.mpp ]]; then
+        patches_assets+=("$f")
+      elif [[ "$name" =~ -[vV]?[0-9]+(\.[0-9]+)+\.mpp$ ]]; then
+        versioned_assets+=("$f")
+      fi
+    done
+    if [ "${#patches_assets[@]}" -eq 1 ]; then
+      selected_asset="${patches_assets[0]}"
+    elif [ "${#versioned_assets[@]}" -eq 1 ]; then
+      selected_asset="${versioned_assets[0]}"
+    fi
   fi
-  gh_release_download "$repo" "$tag" "$mpp_pattern" "$scratch" >/dev/null
-  assets=("$scratch"/*.mpp)
-  if [ "${#assets[@]}" -ne 1 ] || [ ! -f "${assets[0]}" ]; then
-    log_error "Expected one patches archive for ${repo}@${tag}"
+  if [ -z "$selected_asset" ] || [ ! -f "$selected_asset" ]; then
+    log_error "Expected one patches archive for ${repo}@${tag} (found ${#assets[@]} .mpp file(s))"
+    rm -rf "$scratch"
     exit 1
   fi
-  asset_name="$(basename "${assets[0]}")"
+  asset_name="$(basename "$selected_asset")"
   api_sha="$(gh_asset_sha256 "$repo" "$tag" "$asset_name")"
-  actual_sha="$(sha256sum "${assets[0]}" | awk '{print $1}')"
+  actual_sha="$(sha256sum "$selected_asset" | awk '{print $1}')"
   if [ -z "$api_sha" ] || [ "$actual_sha" != "$api_sha" ]; then
     log_error "Patches SHA-256 verification failed for ${repo}@${tag}"
+    rm -rf "$scratch"
     exit 1
   fi
-  mv "${assets[0]}" "$mpp_dest"
+  mv "$selected_asset" "$mpp_dest"
   rm -rf "$scratch"
 done < <(node "$(dirname "$0")/../build-plan.js" | jq -r 'unique_by(.patchSlug)[] | "\(.patchRepo)|\(.patchTag)|\(.patchSlug)"')
