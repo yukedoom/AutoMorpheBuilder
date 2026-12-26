@@ -184,7 +184,11 @@ while IFS='|' read -r repo tag slug; do
     rm -rf "$scratch"
     continue
   fi
-  gh_release_download "$repo" "$tag" '*.mpp' "$scratch" >/dev/null
+  mpp_pattern='patches-*.mpp'
+  if [ "$repo" = "nanbeimerco/Panta-Morphe" ]; then
+    mpp_pattern='Panta-Morphe.mpp'
+  fi
+  gh_release_download "$repo" "$tag" "$mpp_pattern" "$scratch" >/dev/null
   assets=("$scratch"/*.mpp)
   if [ "${#assets[@]}" -ne 1 ] || [ ! -f "${assets[0]}" ]; then
     log_error "Expected one patches archive for ${repo}@${tag}"
