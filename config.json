@@ -10,56 +10,12 @@
       "apkmirror_path": "google-inc/youtube",
       "display_name": "YouTube"
     },
-    "com.google.android.apps.youtube.music": {
-      "name": "ytmusic",
-      "repo": "MorpheApp/morphe-patches",
+    "com.google.android.inputmethod.latin": {
+      "name": "panta",
+      "repo": "nanbeimerco/Panta-Morphe",
       "branch": "main",
-      "apkmirror_path": "google-inc/youtube-music",
-      "display_name": "YouTube Music"
-    },
-    "com.reddit.frontpage": {
-      "name": "reddit",
-      "repo": "MorpheApp/morphe-patches",
-      "branch": "main",
-      "apkmirror_path": "redditinc/reddit",
-      "display_name": "Reddit"
-    },
-    "com.sofascore.results": {
-      "name": "sofascore",
-      "repo": "heval99/Heval-Morphe-Patches",
-      "branch": "main",
-      "apkmirror_path": "sofascore/soccer-scores-and-sports-livescore-sofascore",
-      "display_name": "Sofascore"
-    },
-    "tv.twitch.android.app": {
-      "name": "twitch",
-      "repo": "jordanwoodson/lurk-morphe-patches",
-      "branch": "main",
-      "apkmirror_path": "twitch-interactive-inc/twitch-live-streaming",
-      "display_name": "Twitch"
-    },
-    "com.kevinforeman.nzb360": {
-      "name": "nzb360",
-      "repo": "rushiranpise/morphe-patches",
-      "branch": "main",
-      "apkmirror_path": "kevin-foreman/nzb360",
-      "pin_patch_tag": "v1.18.3",
-      "display_name": "NZB360"
-    },
-    "org.mozilla.firefox": {
-      "name": "firefox",
-      "repo": "heval99/Heval-Morphe-Patches",
-      "branch": "main",
-      "apkmirror_path": "mozilla/firefox",
-      "display_name": "Firefox",
-      "additional_patch_repos": ["d0nj/morphe-patches"]
-    },
-    "com.flightradar24free": {
-      "name": "flightradar24",
-      "repo": "rushiranpise/morphe-patches",
-      "branch": "main",
-      "apkmirror_path": "flightradar24-ab/flightradar24-flight-tracker-2",
-      "display_name": "Flightradar24"
+      "apkmirror_path": "google-inc/gboard",
+      "display_name": "Panta"
     }
   },
   "cli": {
