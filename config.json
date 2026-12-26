@@ -8,7 +8,12 @@
       "repo": "MorpheApp/morphe-patches",
       "branch": "dev",
       "apkmirror_path": "google-inc/youtube",
-      "display_name": "YouTube"
+      "display_name": "YouTube",
+      "patch_options": {
+        "Custom branding": {
+          "appIcon": "original"
+        }
+      }
     },
     "com.google.android.inputmethod.latin": {
       "name": "panta",
