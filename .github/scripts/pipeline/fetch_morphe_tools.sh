@@ -77,8 +77,9 @@ MPP_DEST="$TOOLS_DIR/${PATCH_SLUG}.mpp"
 # digest we look up matches the bytes we download. `gh release view
 # --json assets` is a single small request and is the same call shape
 # `gh_asset_sha256` uses internally. If the API call fails (rate limit,
-# private fork without workflow auth), we fall back to the legacy
-# `patches-*.mpp` glob and skip SHA verification with a warning.
+# private fork without workflow auth), we fall back to downloading `*.mpp`
+# into a temp dir and picking the best match (skipping SHA verification
+# with a warning).
 PATCH_HOST="$(node "$(dirname "$0")/../patch-source-runtime.js" host "$PATCH_REPO")"
 MPP_ASSET_URL=""
 if [ "$PATCH_HOST" != "github" ]; then
@@ -97,11 +98,12 @@ if [ "$PATCH_HOST" != "github" ]; then
     exit 1
   fi
 else
+  # Prefer: 1. patches-*.mpp / 2. versioned *.mpp / 3. any other *.mpp
   mpp_asset_name="$(gh release view "$PATCH_TAG" --repo "$PATCH_REPO" --json assets \
-    --jq '[.assets[] | select(.name | startswith("patches-")) | select(.name | endswith(".mpp")) | .name][0] // empty' \
+    --jq '[.assets[] | select(.name | endswith(".mpp")) | .name] as $mpps | ([$mpps[] | select(startswith("patches-"))] + [$mpps[] | select(test("-[vV]?[0-9]+(\\.[0-9]+)+\\.mpp$"))] + $mpps)[0] // empty' \
     2>/dev/null || true)"
   if [ -z "$mpp_asset_name" ]; then
-    log_warn "${PATCH_REPO}@${PATCH_TAG}: could not resolve patches-*.mpp asset name from release API; SHA-256 verification will be skipped for this run."
+    log_warn "${PATCH_REPO}@${PATCH_TAG}: could not resolve *.mpp asset name from release API; SHA-256 verification will be skipped for this run."
   fi
 fi
 
@@ -115,6 +117,35 @@ if [ "$PATCH_HOST" != "github" ]; then
 elif [ -n "$mpp_asset_name" ]; then
   api_mpp_sha="$(gh_asset_sha256 "$PATCH_REPO" "$PATCH_TAG" "$mpp_asset_name" || true)"
 fi
+
+download_fallback_mpp() {
+  local repo="$1" tag="$2" dest="$3"
+  local tmp_dir f picked=""
+  tmp_dir="$(mktemp -d "${TOOLS_DIR%/}/.mpp-dl.XXXXXX")"
+  gh_release_download "$repo" "$tag" "*.mpp" "$tmp_dir" >/dev/null || true
+
+  for f in "$tmp_dir"/patches-*.mpp; do
+    if [ -f "$f" ]; then picked="$f"; break; fi
+  done
+  if [ -z "$picked" ]; then
+    for f in "$tmp_dir"/*.mpp; do
+      if [ -f "$f" ] && [[ "$(basename "$f")" =~ -[vV]?[0-9]+(\.[0-9]+)+\.mpp$ ]]; then
+        picked="$f"
+        break
+      fi
+    done
+  fi
+  if [ -z "$picked" ]; then
+    for f in "$tmp_dir"/*.mpp; do
+      if [ -f "$f" ]; then picked="$f"; break; fi
+    done
+  fi
+
+  if [ -n "$picked" ]; then
+    mv "$picked" "$dest"
+  fi
+  rm -rf "$tmp_dir"
+}
 
 # verify_or_fetch_mpp <dest> <expected_sha> <repo> <tag> <asset_name>
 #
@@ -132,11 +163,7 @@ verify_or_fetch_mpp() {
     # missing, otherwise keep what's on disk.
     if [ ! -f "$dest" ]; then
       log "Downloading patches from ${repo}@${tag} (no SHA verification available)..."
-      gh_release_download "$repo" "$tag" "patches-*.mpp" "$TOOLS_DIR" >/dev/null || true
-      for f in "$TOOLS_DIR"/patches-*.mpp; do
-        [ -f "$f" ] && mv "$f" "$dest"
-        break
-      done
+      download_fallback_mpp "$repo" "$tag" "$dest"
     fi
     return 0
   fi
@@ -175,11 +202,7 @@ verify_or_fetch_mpp() {
       mv "$TOOLS_DIR/$asset_name" "$dest"
     fi
   else
-    gh_release_download "$repo" "$tag" "patches-*.mpp" "$TOOLS_DIR" >/dev/null || true
-    for f in "$TOOLS_DIR"/patches-*.mpp; do
-      [ -f "$f" ] && mv "$f" "$dest"
-      break
-    done
+    download_fallback_mpp "$repo" "$tag" "$dest"
   fi
 
   if [ ! -f "$dest" ]; then
