@@ -154,5 +154,17 @@
       "Voice over translation": true,
       "Wide search bar": true
     }
+  },
+  "nanbeimerco/Panta-Morphe": {
+    "com.google.android.inputmethod.latin": {
+      "AI Writing Tools": true,
+      "Add Gboard Signature Bypass": true,
+      "Advanced Voice Typing": true,
+      "Mozkey Japanese Engine": true,
+      "Package Rename": true,
+      "Panta Branding": true,
+      "Panta Offline Mode": false,
+      "Panta Science Theme": true
+    }
   }
 }
