@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
   schedule:
-    - cron: "15 5 * * *" # daily at 05:15 UTC
+    - cron: "15 */6 * * *" # daily at 05:15 UTC
 
 # Belt-and-braces guard: the `on:` block above does not include
 # `pull_request`, but if someone adds it later the explicit `if` makes
