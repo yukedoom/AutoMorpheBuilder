@@ -21,13 +21,6 @@
       "branch": "main",
       "apkmirror_path": "google-inc/gboard",
       "display_name": "Panta"
-    },
-    "jp.naver.line.android": {
-      "name": "linimal",
-      "repo": "uta-a/linimal",
-      "branch": "main",
-      "apkmirror_path": "line-corporation/line",
-      "display_name": "Linimal"
     }
   },
   "cli": {
