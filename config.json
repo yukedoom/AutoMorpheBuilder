@@ -21,6 +21,13 @@
       "branch": "main",
       "apkmirror_path": "google-inc/gboard",
       "display_name": "Panta"
+    },
+    "com.twitter.android": {
+      "name": "piko",
+      "repo": "crimera/piko",
+      "branch": "main",
+      "apkmirror_path": "x-corp/twitter",
+      "display_name": "Piko NewX"
     }
   },
   "cli": {
