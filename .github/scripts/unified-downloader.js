@@ -76,6 +76,29 @@ const SOURCE_PRIORITY = {
   apkmirrorHtml: 100,
 };
 
+// Packages that must be fetched from APKMirror only (e.g., X/Twitter where
+// APKPure bundles can omit non-English locale resources such as Japanese).
+const APKMIRROR_ONLY_PACKAGES = new Set([
+  'com.twitter.android',
+]);
+
+function isApkmirrorOnlyPackage(packageId) {
+  return APKMIRROR_ONLY_PACKAGES.has(packageId);
+}
+
+function isApkmirrorSource(source) {
+  return source === 'apkmirror' || source === 'apkmirror-api';
+}
+
+function isApkmirrorUrl(url) {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return hostname === 'apkmirror.com' || hostname.endsWith('.apkmirror.com');
+  } catch {
+    return false;
+  }
+}
+
 // Centralized timeout knobs (ms). Each one is named after the call site
 // where it applies, so a "why is apkeep hanging" question lands on the
 // right line in a single place. Tune these in one spot rather than
@@ -798,13 +821,17 @@ async function parallelResolveSources(packageId, version, opts = {}) {
     console.error('[apkmirror-api-resolve] Skipped: APKMIRROR_API_USER/PASS not set');
   }
   const scraperConfigured = Boolean(sourceResolvers.apkmirror) || hasPath;
+  const apkmirrorOnly = isApkmirrorOnlyPackage(packageId);
+  if (apkmirrorOnly) {
+    console.error(`[parallel-resolve] Skipping apkeep for ${packageId} (APKMirror-only)`);
+  }
   const sources = [
-    {
+    ...(!apkmirrorOnly ? [{
       name: 'apkeep',
       fn: () => sourceResolvers.apkeep
         ? sourceResolvers.apkeep(packageId, version)
         : resolveApkeep(packageId, version, opts),
-    },
+    }] : []),
     ...(apiConfigured ? [{
       name: 'apkmirror-api',
       fn: () => sourceResolvers.apkmirrorApi
@@ -1682,19 +1709,32 @@ async function download(packageId, version, outputDir, opts = {}) {
     }
   }
 
+  const apkmirrorOnly = isApkmirrorOnlyPackage(packageId);
+  if (apkmirrorOnly) {
+    console.error(`[download] ${packageId} is restricted to APKMirror sources`);
+  }
+
   // Google Play first; preserve the existing URL/resolver chain on any failure.
-  try {
-    const played = await downloadWithGoopdl(packageId, version, outputDir, { resolveVersionCode: resolveGooglePlayVersionCode, ...opts });
-    if (acceptMinSdk(played, 'goopdl')) return played;
-  } catch (error) {
-    console.error(`[goopdl] ${error.message}; trying existing sources`);
+  if (apkmirrorOnly) {
+    console.error(`[goopdl] Skipped for ${packageId} (APKMirror-only)`);
+  } else {
+    try {
+      const played = await downloadWithGoopdl(packageId, version, outputDir, { resolveVersionCode: resolveGooglePlayVersionCode, ...opts });
+      if (acceptMinSdk(played, 'goopdl')) return played;
+    } catch (error) {
+      console.error(`[goopdl] ${error.message}; trying existing sources`);
+    }
   }
 
   // The exact build the patch list names, before any cached or listed URL.
   const exactArch = config.preferred_arch || 'arm64-v8a';
   const exactCodes = apkpureExact.patchListCodes(packageId, version, exactArch);
   checkBudget();
-  if (exactCodes.length) {
+  if (apkmirrorOnly) {
+    if (exactCodes.length) {
+      console.error(`[apkpure-exact] Skipped for ${packageId} (APKMirror-only)`);
+    }
+  } else if (exactCodes.length) {
     const exact = await apkpureExact.downloadExactBuild({
       appId: packageId,
       version,
@@ -1718,7 +1758,9 @@ async function download(packageId, version, outputDir, opts = {}) {
   // Step 1: Check URL cache
   checkBudget();
   const cachedUrl = fresh ? null : getCachedUrl(packageId, version, cacheDir);
-  if (cachedUrl && !wasRejected(cachedUrl.url)) {
+  if (cachedUrl && apkmirrorOnly && !isApkmirrorSource(cachedUrl.source)) {
+    console.error(`[download] Ignoring cached ${cachedUrl.source || 'unknown'} URL for ${packageId} (APKMirror-only)`);
+  } else if (cachedUrl && !wasRejected(cachedUrl.url)) {
     console.error(`[download] Trying cache for ${packageId} v${version}`);
     try {
       const isValid = await verifyUrl(cachedUrl.url);
@@ -1742,7 +1784,9 @@ async function download(packageId, version, outputDir, opts = {}) {
   // Step 2: Check patches.json for existing URL
   checkBudget();
   const existingUrl = fresh ? null : loadExistingUrl(process.env.APK_BUILD_ID || packageId, version);
-  if (existingUrl && !wasRejected(existingUrl)) {
+  if (existingUrl && apkmirrorOnly && !isApkmirrorUrl(existingUrl)) {
+    console.error(`[download] Ignoring non-APKMirror config URL for ${packageId} (APKMirror-only)`);
+  } else if (existingUrl && !wasRejected(existingUrl)) {
     console.error(`[download] Trying patches.json URL for ${packageId} v${version}`);
     try {
       const isValid = await verifyUrl(existingUrl);
@@ -1787,7 +1831,7 @@ async function download(packageId, version, outputDir, opts = {}) {
     }
     // APKPure lists several variants of one version; the smallest-first
     // pick was rejected, so try the others before moving on.
-    if (resolved.source === 'apkeep') {
+    if (!apkmirrorOnly && resolved.source === 'apkeep') {
       triedApkpureVariants = true;
       const other = await tryOtherApkpureVariants(packageId, version, outputDir, [...rejectedUrls], opts, acceptMinSdk, remainingMs());
       if (other) {
@@ -1812,7 +1856,9 @@ async function download(packageId, version, outputDir, opts = {}) {
   // Try apkeep (skipped once APKPure's variants were tried: it would fetch
   // APKPure's own pick again)
   checkBudget();
-  if (triedApkpureVariants) {
+  if (apkmirrorOnly) {
+    console.error(`[apkeep] Skipped for ${packageId} (APKMirror-only)`);
+  } else if (triedApkpureVariants) {
     console.error('[apkeep] Skipped: APKPure\'s variants were already tried');
   } else {
     console.error(`[apkeep] Attempting download for ${packageId} v${version}`);
